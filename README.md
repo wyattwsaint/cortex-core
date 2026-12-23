@@ -8,6 +8,10 @@ facts, decisions, preferences, procedures. An MCP client such as Claude Code
 can store them and search them later, so what one session learned is there for
 the next.
 
+![Two Claude Code sessions. The first saves a decision to Cortex. The second, with no shared history, is asked a related question and answers from that decision.](demo.gif)
+
+*Two real sessions against a local stack with made-up data. Long pauses are shortened.*
+
 This repository is a code-only snapshot. `PROVENANCE` names its source
 commit. [CONTEXT.md](CONTEXT.md) is the domain glossary; the terms below are
 used as it defines them. [DESIGN.md](DESIGN.md) explains why it is built this way,
