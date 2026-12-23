@@ -1,0 +1,117 @@
+name: CI
+
+on:
+  # Branches are covered by the pull_request trigger; without this restriction a
+  # push to a PR branch fires two identical runs.
+  push:
+    branches: [main]
+  pull_request:
+
+# Read-only token: no job writes to the repository.
+permissions:
+  contents: read
+
+# A newer push supersedes an in-flight run of the same ref.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+# Actions are pinned to a commit SHA; the comment names the tag it resolved from.
+jobs:
+  # Scans the checkout as committed, in a job of its own, so no build output or
+  # test cache is in the tree. No ship-set: every tracked file here ships.
+  leak-scan:
+    name: Leak scan
+    runs-on: ubuntu-24.04
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: "3.12"
+
+      # Stdlib-only; exits 1 on any finding. -B: importing the scanner must not
+      # write __pycache__ into the tree it is about to scan.
+      - name: Scan the checkout
+        run: python -B -m leakscan .
+
+  rust-api-tests:
+    name: Rust API tests
+    runs-on: ubuntu-24.04
+
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_USER: cortex
+          POSTGRES_PASSWORD: ci-throwaway-password
+          POSTGRES_DB: cortex
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    env:
+      DATABASE_URL: postgres://cortex:ci-throwaway-password@localhost:5432/cortex
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      # The same toolchain the API's Dockerfile builds with.
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # master
+        with:
+          toolchain: "1.85"
+
+      - name: Cache cargo
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          workspaces: api
+
+      # Tests use #[sqlx::test(migrations = "./migrations")], which provisions a
+      # fresh temp database and applies migrations per test: no manual migration
+      # step and no SQLX_OFFLINE needed. Ollama is stubbed with wiremock.
+      - name: Run cargo test
+        run: cargo test --manifest-path api/Cargo.toml
+
+  python-tests:
+    name: Python tests (mcp + evals + leakscan)
+    runs-on: ubuntu-24.04
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: "3.12"
+
+      - name: Install MCP dev dependencies
+        run: pip install -r mcp/requirements-dev.txt
+
+      # MCP tests are respx-mocked and need no services.
+      - name: Run MCP tests
+        working-directory: mcp
+        run: pytest
+
+      # Eval-harness unit tests are stdlib-only; pytest is already installed above.
+      - name: Run eval-harness tests
+        run: python -m pytest evals -q
+
+      # Leak-scan module tests (stdlib-only).
+      - name: Run leak-scan tests
+        run: python -m pytest leakscan -q

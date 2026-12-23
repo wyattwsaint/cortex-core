@@ -1,0 +1,3 @@
+# cortex_server.py uses the v1 FastMCP API; mcp 2.x renamed it to MCPServer.
+mcp[cli]>=1.0.0,<2
+httpx>=0.27.0

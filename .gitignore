@@ -1,0 +1,25 @@
+# Rust
+/api/target/
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+.venv/
+.pytest_cache/
+
+# Environment: real credentials, never committed
+.env
+*.env.local
+.env.bak*
+.env.*.bak
+
+# Retrieval-eval per-run output
+evals/results.json
+
+# IDE / OS
+.vscode/
+.idea/
+*.swp
+.DS_Store
+Thumbs.db

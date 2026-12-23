@@ -1,0 +1,59 @@
+# Core Cortex: the database and the API.
+#
+# Needs only the variables in .env.example. Any further services belong in a
+# docker-compose.override.yml beside this file, which Compose merges
+# automatically whenever it runs from this directory without -f.
+
+services:
+  cortex-db:
+    image: pgvector/pgvector:pg16
+    container_name: cortex-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: cortex
+      POSTGRES_USER: cortex
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD must be set}
+    volumes:
+      - cortex-db-data:/var/lib/postgresql/data
+      - ./postgres/init.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
+      - ./postgres/postgresql.conf:/etc/postgresql/postgresql.conf:ro
+    command: postgres -c config_file=/etc/postgresql/postgresql.conf
+    # Docker's default 64 MB /dev/shm is too small for the parallel index
+    # builds a restore runs (maintenance_work_mem is 128 MB).
+    shm_size: 256m
+    ports:
+      # Loopback only, and IPv4 only: the database is never reachable from
+      # the network. Host-side clients must use 127.0.0.1, not localhost.
+      - "127.0.0.1:5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U cortex"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  cortex-api:
+    build:
+      context: ../api
+      dockerfile: Dockerfile
+    container_name: cortex-api
+    restart: unless-stopped
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    depends_on:
+      cortex-db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgres://cortex:${DB_PASSWORD:?DB_PASSWORD must be set}@cortex-db:5432/cortex
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET must be set}
+      JWT_EXPIRY_HOURS: ${JWT_EXPIRY_HOURS:-24}
+      HOST: 0.0.0.0
+      PORT: 3000
+      OLLAMA_URL: http://host.docker.internal:11434
+      OLLAMA_EMBED_MODEL: nomic-embed-text
+      OLLAMA_LLM_MODEL: ${OLLAMA_LLM_MODEL:-llama3.2:3b}
+      RUST_LOG: cortex_api=info,tower_http=info
+    ports:
+      - "3000:3000"
+
+volumes:
+  cortex-db-data:
