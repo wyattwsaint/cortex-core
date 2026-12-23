@@ -10,7 +10,8 @@ the next.
 
 This repository is a code-only snapshot. `PROVENANCE` names its source
 commit. [CONTEXT.md](CONTEXT.md) is the domain glossary; the terms below are
-used as it defines them. [docs/adr/](docs/adr/) holds the design decisions.
+used as it defines them. [DESIGN.md](DESIGN.md) explains why it is built this way,
+and [docs/adr/](docs/adr/) holds the individual decisions.
 
 ## What is here
 
